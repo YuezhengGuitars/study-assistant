@@ -9,6 +9,7 @@ public sealed class AppState
 {
     public int Version { get; set; } = 2;
     public bool SetupCompleted { get; set; } = false;
+    public bool SidebarCollapsed { get; set; } = false;
     public string StudentName { get; set; } = "";
     public string Goal { get; set; } = "2027 清华新领军 · 求真书院预科";
     public string UpdateOwner { get; set; } = "YuezhengGuitars";
