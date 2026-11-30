@@ -1,9 +1,11 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
+using Microsoft.Win32;
 
 namespace QiuZhenPlanner;
 
@@ -117,6 +119,37 @@ public static class Dialogs
         weightRow.Children.Add(weightLabel);
         root.Children.Add(weightRow);
 
+        root.Children.Add(Label("关联 PDF（可选，书库里会显示「打开 PDF」）"));
+        var pdfRow = new Grid();
+        pdfRow.ColumnDefinitions.Add(new ColumnDefinition());
+        pdfRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        pdfRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        var pdfBox = Input(src?.PdfPath ?? "");
+        pdfBox.Margin = new Thickness(0, 0, 8, 0);
+        bool pdfCleared = false;
+        pdfRow.Children.Add(pdfBox);
+        var pdfPick = Ghost("选择…");
+        pdfPick.Margin = new Thickness(0, 0, 8, 0);
+        pdfPick.Click += (s, e) =>
+        {
+            var dlg = new OpenFileDialog { Filter = "PDF|*.pdf", Title = "选择这本书对应的 PDF" };
+            if (dlg.ShowDialog(w) == true) { pdfBox.Text = dlg.FileName; pdfCleared = false; }
+        };
+        Grid.SetColumn(pdfPick, 1);
+        pdfRow.Children.Add(pdfPick);
+        var pdfClear = Ghost("清除");
+        pdfClear.Click += (s, e) => { pdfBox.Text = ""; pdfCleared = true; };
+        Grid.SetColumn(pdfClear, 2);
+        pdfRow.Children.Add(pdfClear);
+        root.Children.Add(pdfRow);
+        root.Children.Add(new TextBlock
+        {
+            Text = "只在书库里记录路径，不会复制 PDF；文件移动后可以重新关联。",
+            FontSize = 10.5,
+            Foreground = ThemeManager.Brush("#9AA1B4"),
+            Margin = new Thickness(0, 4, 0, 0)
+        });
+
         root.Children.Add(Label("单元列表（每行：标题 | 说明 | 阶段 1/2/3，阶段可留空）"));
         var units = new TextBox
         {
@@ -173,6 +206,7 @@ public static class Dialogs
                 list.Add(new BookUnit { Title = title, Detail = detail, Phase = phase });
             }
 
+            string pdfPath = pdfBox.Text.Trim();
             result = new BookSubject
             {
                 Id = src?.Id ?? Guid.NewGuid().ToString("N")[..8],
@@ -180,7 +214,8 @@ public static class Dialogs
                 Color = color,
                 Weight = slider.Value,
                 Enabled = src?.Enabled ?? true,
-                SourcePdf = src?.SourcePdf ?? "",
+                SourcePdf = pdfPath.Length > 0 ? Path.GetFileName(pdfPath) : (pdfCleared ? "" : (src?.SourcePdf ?? "")),
+                PdfPath = pdfPath,
                 Units = list
             };
             w.DialogResult = true;
