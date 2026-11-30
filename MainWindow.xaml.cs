@@ -48,9 +48,11 @@ public partial class MainWindow : Window
         _st = Store.LoadState();
         _progress = Store.LoadProgress();
         _plan = Planner.Build(_st);
+        _navCollapsed = _st.SidebarCollapsed;
 
         BuildNav();
         ApplyTheme();
+        ApplyNavState();
         RebuildAll();
         ShowPage(0);
 
@@ -63,6 +65,38 @@ public partial class MainWindow : Window
     }
 
     private Palette P => ThemeManager.P;
+
+    private void NavCollapse_Click(object sender, RoutedEventArgs e) => SetNavCollapsed(true);
+
+    private void NavExpand_Click(object sender, RoutedEventArgs e) => SetNavCollapsed(false);
+
+    private void SetNavCollapsed(bool collapsed)
+    {
+        if (_navCollapsed == collapsed) return;
+        _navCollapsed = collapsed;
+        _st.SidebarCollapsed = collapsed;
+        Store.SaveState(_st);
+        ApplyNavState();
+    }
+
+    private void ApplyNavState()
+    {
+        NavColumn.Width = _navCollapsed ? new GridLength(0) : new GridLength(238);
+        NavBorder.Visibility = _navCollapsed ? Visibility.Collapsed : Visibility.Visible;
+        NavExpandButton.Visibility = _navCollapsed ? Visibility.Visible : Visibility.Collapsed;
+
+        // 背景图跟着内容区走：收起侧栏时铺满整窗，展开时只覆盖右侧内容区。
+        if (_navCollapsed)
+        {
+            Grid.SetColumn(Backdrop, 0);
+            Grid.SetColumnSpan(Backdrop, 2);
+        }
+        else
+        {
+            Grid.SetColumn(Backdrop, 1);
+            Grid.SetColumnSpan(Backdrop, 1);
+        }
+    }
 
     // ───────────────────────── 通用 ─────────────────────────
 
@@ -2012,6 +2046,7 @@ public partial class MainWindow : Window
     private TextBlock _cfgBgImageLabel;
     private TextBox _cfgUpdateOwner, _cfgUpdateRepo;
     private CheckBox _cfgAutoUpdate;
+    private bool _navCollapsed;
     private bool _updating;
     private bool _cfgReady;
 
