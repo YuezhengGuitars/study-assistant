@@ -600,10 +600,11 @@ public partial class MainWindow : Window
             if (units.Count == 0) continue;
 
             string source = dto.source;
-            if (string.IsNullOrWhiteSpace(source))
-                source = digests.FirstOrDefault(d => d.DisplayName == dto.name)?.FileName
-                         ?? digests.FirstOrDefault(d => Path.GetFileNameWithoutExtension(d.FileName) == dto.name)?.FileName
-                         ?? "";
+            var digest = digests.FirstOrDefault(d => d.FileName == source)
+                         ?? digests.FirstOrDefault(d => d.DisplayName == dto.name)
+                         ?? digests.FirstOrDefault(d => Path.GetFileNameWithoutExtension(d.FileName) == dto.name);
+            if (string.IsNullOrWhiteSpace(source) && digest != null) source = digest.FileName;
+            string pdfPath = digest?.Path ?? "";
             string color = string.IsNullOrWhiteSpace(dto.color) || !dto.color.StartsWith("#") ? "#3557D6" : dto.color;
 
             var existing = _st.Library.FirstOrDefault(b => b.Name.Trim() == dto.name.Trim());
@@ -612,6 +613,7 @@ public partial class MainWindow : Window
                 existing.Units = units;
                 if (dto.weight.HasValue) existing.Weight = Math.Clamp(dto.weight.Value, 0, 1);
                 if (!string.IsNullOrEmpty(source)) existing.SourcePdf = source;
+                if (!string.IsNullOrEmpty(pdfPath)) existing.PdfPath = pdfPath;
                 updated++;
             }
             else
@@ -624,6 +626,7 @@ public partial class MainWindow : Window
                     Weight = dto.weight ?? 0.3,
                     Enabled = true,
                     SourcePdf = source,
+                    PdfPath = pdfPath,
                     Units = units
                 });
                 added++;
@@ -653,6 +656,7 @@ public partial class MainWindow : Window
                 existing.Units = book.Units;
                 existing.Weight = book.Weight;
                 existing.SourcePdf = book.SourcePdf;
+                existing.PdfPath = book.PdfPath;
                 updated++;
             }
             else
@@ -1677,8 +1681,57 @@ public partial class MainWindow : Window
             var preview = string.Join(" · ", b.Units.Take(4).Select(u => u.Title));
             if (b.Units.Count > 4) preview += " …";
             content.Children.Add(M(Txt(string.IsNullOrEmpty(preview) ? "还没有单元" : preview, 11, "#8A91A6", lineHeight: 17), 5, 0));
-            if (!string.IsNullOrEmpty(b.SourcePdf))
-                content.Children.Add(M(Txt("PDF：" + b.SourcePdf, 10, "#9AA1B4"), 2, 0));
+            if (!string.IsNullOrWhiteSpace(b.PdfPath) || !string.IsNullOrWhiteSpace(b.SourcePdf))
+            {
+                string pdfName = !string.IsNullOrWhiteSpace(b.SourcePdf) ? b.SourcePdf : Path.GetFileName(b.PdfPath);
+                bool pdfExists = !string.IsNullOrWhiteSpace(b.PdfPath) && File.Exists(b.PdfPath);
+                var pdfRow = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+
+                if (pdfExists)
+                {
+                    var openPdf = new Button
+                    {
+                        Content = "打开 PDF：" + pdfName,
+                        Background = Brushes.Transparent,
+                        BorderThickness = new Thickness(0),
+                        Padding = new Thickness(0),
+                        Foreground = Accent,
+                        Cursor = Cursors.Hand,
+                        FontSize = 10.5,
+                        HorizontalAlignment = HorizontalAlignment.Left
+                    };
+                    openPdf.Click += (s, e) =>
+                    {
+                        try { Process.Start(new ProcessStartInfo(b.PdfPath) { UseShellExecute = true }); }
+                        catch (Exception ex) { MessageBox.Show(this, "打不开 PDF：" + ex.Message, "PDF", MessageBoxButton.OK, MessageBoxImage.Warning); }
+                    };
+                    pdfRow.Children.Add(openPdf);
+                }
+                else
+                {
+                    pdfRow.Children.Add(Txt("PDF：" + pdfName + (string.IsNullOrWhiteSpace(b.PdfPath) ? "（未关联文件）" : "（文件不存在）"), 10, "#9AA1B4"));
+                    var attach = new Button
+                    {
+                        Content = "关联…",
+                        Background = Brushes.Transparent,
+                        BorderThickness = new Thickness(0),
+                        Padding = new Thickness(4, 0, 0, 0),
+                        Foreground = Accent,
+                        Cursor = Cursors.Hand,
+                        FontSize = 10.5
+                    };
+                    attach.Click += (s, e) =>
+                    {
+                        var dlg = new OpenFileDialog { Filter = "PDF|*.pdf", Title = "选择这本书对应的 PDF" };
+                        if (dlg.ShowDialog(this) != true) return;
+                        b.PdfPath = dlg.FileName;
+                        b.SourcePdf = Path.GetFileName(dlg.FileName);
+                        SaveAndRefresh();
+                    };
+                    pdfRow.Children.Add(attach);
+                }
+                content.Children.Add(M(pdfRow, 2, 0));
+            }
             Grid.SetColumn(content, 2);
             g.Children.Add(content);
 
