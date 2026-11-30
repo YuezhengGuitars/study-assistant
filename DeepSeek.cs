@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Net.Http;
 using System.Net.Http.Headers;
@@ -8,6 +9,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Threading;
 using System.Threading.Tasks;
+using System.Windows.Media.Imaging;
 
 namespace QiuZhenPlanner;
 
@@ -60,6 +62,102 @@ public sealed class DeepSeekClient
         var content = root.GetProperty("choices")[0].GetProperty("message").GetProperty("content").GetString();
         if (string.IsNullOrWhiteSpace(content)) throw new InvalidOperationException("DeepSeek 返回了空内容。");
         return content;
+    }
+
+    /// <summary>DeepSeek 识图模型，与文本模型分开；当前为 deepseek-flash。</summary>
+    public const string VisionModel = "deepseek-flash";
+
+    public async Task<string> ChatVisionAsync(DeepSeekSettings s, string system, string prompt, string imagePath,
+        CancellationToken ct = default)
+    {
+        if (!s.IsConfigured) throw new InvalidOperationException("还没有填写 DeepSeek API Key，请到「配置」页填写。");
+
+        string dataUrl = BuildImageDataUrl(imagePath);
+        var userContent = new List<object>
+        {
+            new Dictionary<string, object> { ["type"] = "text", ["text"] = prompt },
+            new Dictionary<string, object>
+            {
+                ["type"] = "image_url",
+                ["image_url"] = new Dictionary<string, object> { ["url"] = dataUrl }
+            }
+        };
+        var messages = new List<object>
+        {
+            new Dictionary<string, object> { ["role"] = "system", ["content"] = system },
+            new Dictionary<string, object> { ["role"] = "user", ["content"] = userContent }
+        };
+        var body = new Dictionary<string, object>
+        {
+            ["model"] = VisionModel,
+            ["messages"] = messages,
+            ["temperature"] = 0.1,
+            ["stream"] = false
+        };
+
+        using var req = new HttpRequestMessage(HttpMethod.Post, s.BaseUrl + "/chat/completions")
+        {
+            Content = new StringContent(JsonSerializer.Serialize(body), Encoding.UTF8, "application/json")
+        };
+        req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", s.ApiKey);
+
+        using var resp = await Http.SendAsync(req, ct);
+        string text = await resp.Content.ReadAsStringAsync(ct);
+        if (!resp.IsSuccessStatusCode)
+            throw new InvalidOperationException($"DeepSeek 识图 HTTP {(int)resp.StatusCode}：{ExtractError(text)}");
+
+        using var doc = JsonDocument.Parse(text);
+        var content = doc.RootElement.GetProperty("choices")[0].GetProperty("message").GetProperty("content").GetString();
+        if (string.IsNullOrWhiteSpace(content)) throw new InvalidOperationException("DeepSeek 识图返回了空内容。");
+        return content;
+    }
+
+    private static string BuildImageDataUrl(string path)
+    {
+        if (!File.Exists(path)) throw new FileNotFoundException("图片不存在", path);
+        string ext = Path.GetExtension(path).ToLowerInvariant();
+        string mime = ext switch
+        {
+            ".png" => "image/png",
+            ".gif" => "image/gif",
+            ".webp" => "image/webp",
+            ".bmp" => "image/bmp",
+            _ => "image/jpeg"
+        };
+
+        byte[] bytes = File.ReadAllBytes(path);
+        if (ext == ".bmp" || bytes.Length > 4 * 1024 * 1024)
+        {
+            try
+            {
+                bytes = CompressImage(path);
+                mime = "image/jpeg";
+            }
+            catch
+            {
+                // 压缩失败就发原图
+            }
+        }
+        if (bytes.Length > 12 * 1024 * 1024)
+            throw new InvalidOperationException("图片太大（超过 12 MB），请先裁剪或压缩。");
+        return "data:" + mime + ";base64," + Convert.ToBase64String(bytes);
+    }
+
+    private static byte[] CompressImage(string path)
+    {
+        var img = new BitmapImage();
+        img.BeginInit();
+        img.CacheOption = BitmapCacheOption.OnLoad;
+        img.UriSource = new Uri(path, UriKind.Absolute);
+        img.DecodePixelWidth = 1600;
+        img.EndInit();
+        img.Freeze();
+
+        var encoder = new JpegBitmapEncoder { QualityLevel = 86 };
+        encoder.Frames.Add(BitmapFrame.Create(img));
+        using var ms = new MemoryStream();
+        encoder.Save(ms);
+        return ms.ToArray();
     }
 
     public async Task<string> TestAsync(DeepSeekSettings s, CancellationToken ct = default)
@@ -310,6 +408,19 @@ public static class AiService
 """;
         return head + ocrText;
     }
+
+    public const string CoursesImagePrompt = """
+这是一张课程表截图。请直接看图识读，不要先转文字，也不要按常见课表猜测。
+输出 JSON：
+{"courses":[{"name":"课程名","day":"周一","start":"08:00","end":"09:40","room":"教室","teacher":""}]}
+
+规则：
+- 只输出图片中清晰可辨的课程；看不清就不要编造。
+- day 用"周一"…"周日"；时间用 24 小时制 HH:MM。
+- 同一门课跨格/跨行出现时合并成一条，取完整的时间段。
+- 教室、教师看不清就留空字符串。
+- 只输出 JSON，不要 Markdown 代码块。
+""";
 
     public static string BooksFromPdfPrompt(AppState st, List<PdfDigest> pdfs)
     {
