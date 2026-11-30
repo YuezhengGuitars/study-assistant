@@ -149,7 +149,8 @@ public static class PdfService
                 Color = colors[idx++ % colors.Length],
                 Weight = 0.3,
                 Enabled = true,
-                SourcePdf = d.FileName
+                SourcePdf = d.FileName,
+                PdfPath = d.Path
             };
 
             var chapters = ChapterLines(d, 40);
