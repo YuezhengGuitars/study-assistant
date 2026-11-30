@@ -10,6 +10,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
 using System.Windows.Media.Imaging;
 using Microsoft.Win32;
 
@@ -45,6 +46,7 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
         Store.Init();
+        UpdateService.CleanupOldVersions();
         _st = Store.LoadState();
         _progress = Store.LoadProgress();
         _plan = Planner.Build(_st);
@@ -65,6 +67,98 @@ public partial class MainWindow : Window
     }
 
     private Palette P => ThemeManager.P;
+
+    private void ShowBusy(string text)
+    {
+        if (_busyOverlay != null)
+        {
+            if (_busyText != null) _busyText.Text = text;
+            return;
+        }
+        if (Content is not Grid root) return;
+
+        var card = new Border
+        {
+            Background = Brushes.White,
+            CornerRadius = new CornerRadius(14),
+            Padding = new Thickness(24, 20, 24, 20),
+            BorderBrush = new SolidColorBrush(Color.FromRgb(0xE3, 0xE8, 0xF2)),
+            BorderThickness = new Thickness(1),
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        var stack = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center };
+        var spinner = new System.Windows.Shapes.Ellipse
+        {
+            Width = 34,
+            Height = 34,
+            Stroke = Accent,
+            StrokeThickness = 3,
+            StrokeDashArray = new DoubleCollection { 2, 2 },
+            HorizontalAlignment = HorizontalAlignment.Center,
+            RenderTransformOrigin = new Point(0.5, 0.5),
+            RenderTransform = new RotateTransform()
+        };
+        spinner.RenderTransform.BeginAnimation(RotateTransform.AngleProperty,
+            new DoubleAnimation(0, 360, TimeSpan.FromSeconds(0.9)) { RepeatBehavior = RepeatBehavior.Forever });
+        stack.Children.Add(spinner);
+
+        var label = Txt(text, 12.5, "#4A5470", FontWeights.SemiBold);
+        label.HorizontalAlignment = HorizontalAlignment.Center;
+        label.Margin = new Thickness(0, 14, 0, 0);
+        label.TextAlignment = TextAlignment.Center;
+        stack.Children.Add(label);
+        card.Child = stack;
+
+        _busyText = label;
+        _busyOverlay = new Border
+        {
+            Background = new SolidColorBrush(Color.FromArgb(86, 8, 14, 28)),
+            Child = card
+        };
+        Panel.SetZIndex(_busyOverlay, 100);
+        Grid.SetColumn(_busyOverlay, 0);
+        Grid.SetColumnSpan(_busyOverlay, Math.Max(1, root.ColumnDefinitions.Count));
+        if (root.RowDefinitions.Count > 0)
+            Grid.SetRowSpan(_busyOverlay, root.RowDefinitions.Count);
+        root.Children.Add(_busyOverlay);
+    }
+
+    private void SetBusyText(string text)
+    {
+        if (_busyText != null) _busyText.Text = text;
+    }
+
+    private void HideBusy()
+    {
+        if (_busyOverlay == null) return;
+        if (Content is Grid root) root.Children.Remove(_busyOverlay);
+        _busyOverlay = null;
+        _busyText = null;
+    }
+
+    public async void RunBusyTest(string dir)
+    {
+        try
+        {
+            Directory.CreateDirectory(dir);
+            ShowBusy("正在让 DeepSeek 识图…");
+            await Task.Delay(700);
+            var bmp = new RenderTargetBitmap(Math.Max(1, (int)ActualWidth), Math.Max(1, (int)ActualHeight),
+                96, 96, PixelFormats.Pbgra32);
+            bmp.Render(this);
+            var enc = new PngBitmapEncoder();
+            enc.Frames.Add(BitmapFrame.Create(bmp));
+            using var fs = File.Create(Path.Combine(dir, "busy.png"));
+            enc.Save(fs);
+            HideBusy();
+        }
+        catch (Exception ex)
+        {
+            try { File.WriteAllText(Path.Combine(dir, "error.txt"), ex.ToString()); } catch { }
+        }
+        Application.Current.Shutdown();
+    }
 
     private void NavCollapse_Click(object sender, RoutedEventArgs e) => SetNavCollapsed(true);
 
@@ -1373,8 +1467,8 @@ public partial class MainWindow : Window
         PageCourses.Children.Add(Card(grid));
         var note = new StackPanel();
         note.Children.Add(SectionHeader("导入说明"));
-        note.Children.Add(M(Txt("· 图片导入使用 Windows 自带中文 OCR，识别后可在对话框里先改文字，再解析成课程。", 11.5, "#8A91A6", lineHeight: 19), 8, 0));
-        note.Children.Add(M(Txt("· 已配置 DeepSeek 时会用它把文字整理成课程；没有配置则用本地规则解析（可能不完美，可手动修正）。", 11.5, "#8A91A6", lineHeight: 19), 4, 0));
+        note.Children.Add(M(Txt("· 图片导入会把截图直接发给 DeepSeek 识图（deepseek-flash）。", 11.5, "#8A91A6", lineHeight: 19), 8, 0));
+        note.Children.Add(M(Txt("· 没配置 Key、模型不支持图片或调用失败时，才会回退到 Windows OCR + 文字解析。", 11.5, "#8A91A6", lineHeight: 19), 4, 0));
         note.Children.Add(M(Txt("· 点击课程卡片可修改；右键可删除。课程默认只做展示，若要让计划扣除上课时间，去「配置」勾选「扣除当天课程时间」。", 11.5, "#8A91A6", lineHeight: 19), 4, 0));
         PageCourses.Children.Add(Card(note));
     }
@@ -1391,21 +1485,80 @@ public partial class MainWindow : Window
     {
         var dlg = new OpenFileDialog { Filter = "图片|*.png;*.jpg;*.jpeg;*.bmp;*.webp" };
         if (dlg.ShowDialog() != true) return;
+
+        if (!_st.DeepSeek.IsConfigured)
+        {
+            if (MessageBox.Show(this, "DeepSeek 识图需要先配置 API Key。\n是否改用本地 Windows OCR？", "需要 API Key",
+                    MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes)
+                await ImportImageOcr(dlg.FileName);
+            return;
+        }
+
         try
         {
-            string text = await Ocr.RecognizeAsync(dlg.FileName);
-            if (string.IsNullOrWhiteSpace(text))
+            ShowBusy("正在让 DeepSeek 识图…");
+            var client = new DeepSeekClient();
+            string content = await client.ChatVisionAsync(_st.DeepSeek, "你是课程表识图助手。只输出 JSON。",
+                AiService.CoursesImagePrompt, dlg.FileName);
+            SetBusyText("正在解析课程…");
+
+            var dto = JsonSerializer.Deserialize<AiCoursesDto>(DeepSeekClient.ExtractJson(content),
+                new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+            var parsed = AiService.ToCourses(dto);
+            if (parsed.Count == 0)
             {
-                MessageBox.Show(this, "没有识别到文字，换一张更清晰的图片试试。", "OCR", MessageBoxButton.OK, MessageBoxImage.Warning);
+                HideBusy();
+                if (MessageBox.Show(this, "DeepSeek 没有从图片里读出课程。\n是否改用本地 OCR 再试？", "识图结果",
+                        MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes)
+                    await ImportImageOcr(dlg.FileName);
                 return;
             }
-            string edited = Dialogs.EditText(this, "识别结果（可先修改，再解析）", text);
+
+            SetBusyText("正在写入课表…");
+            foreach (var c in parsed) _st.Courses.Add(c);
+            SaveAndRefresh();
+            HideBusy();
+            MessageBox.Show(this, $"DeepSeek 识图添加了 {parsed.Count} 门课程。", "完成",
+                MessageBoxButton.OK, MessageBoxImage.Information);
+        }
+        catch (Exception ex)
+        {
+            HideBusy();
+            if (MessageBox.Show(this, "DeepSeek 识图失败：" + ex.Message + "\n\n是否改用 Windows OCR + 文字解析？",
+                    "识图失败", MessageBoxButton.YesNo, MessageBoxImage.Warning) == MessageBoxResult.Yes)
+                await ImportImageOcr(dlg.FileName);
+        }
+        finally
+        {
+            HideBusy();
+        }
+    }
+
+    private async Task ImportImageOcr(string path)
+    {
+        try
+        {
+            ShowBusy("正在用 Windows OCR 识别…");
+            string text = await Ocr.RecognizeAsync(path);
+            HideBusy();
+            if (string.IsNullOrWhiteSpace(text))
+            {
+                MessageBox.Show(this, "OCR 没有识别到文字，换一张更清晰的图片试试。", "OCR", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+            string edited = Dialogs.EditText(this, "OCR 结果（可先修改，再解析）", text);
             if (edited == null) return;
+            ShowBusy("正在解析课程…");
             await ParseScheduleText(edited);
         }
         catch (Exception ex)
         {
-            MessageBox.Show(this, "图片识别失败：" + ex.Message, "OCR", MessageBoxButton.OK, MessageBoxImage.Warning);
+            HideBusy();
+            MessageBox.Show(this, "OCR 失败：" + ex.Message, "OCR", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+        finally
+        {
+            HideBusy();
         }
     }
 
@@ -2047,6 +2200,8 @@ public partial class MainWindow : Window
     private TextBox _cfgUpdateOwner, _cfgUpdateRepo;
     private CheckBox _cfgAutoUpdate;
     private bool _navCollapsed;
+    private Border _busyOverlay;
+    private TextBlock _busyText;
     private bool _updating;
     private bool _cfgReady;
 
