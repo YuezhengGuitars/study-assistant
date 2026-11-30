@@ -185,6 +185,7 @@ public sealed class BookSubject
     public double Weight { get; set; } = 0.2;
     public bool Enabled { get; set; } = true;
     public string SourcePdf { get; set; } = "";
+    public string PdfPath { get; set; } = "";
     public List<BookUnit> Units { get; set; } = new();
 }
 
