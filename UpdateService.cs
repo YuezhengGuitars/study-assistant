@@ -79,6 +79,30 @@ public static class UpdateService
         return file;
     }
 
+    public static void CleanupOldVersions()
+    {
+        try
+        {
+            string current = Environment.ProcessPath ?? "";
+            string dir = Path.GetDirectoryName(current) ?? "";
+            if (string.IsNullOrEmpty(dir) || !Directory.Exists(dir)) return;
+
+            foreach (string file in Directory.GetFiles(dir))
+            {
+                if (string.Equals(file, current, StringComparison.OrdinalIgnoreCase)) continue;
+                string name = Path.GetFileName(file);
+                bool old = name.StartsWith("旧版本-", StringComparison.OrdinalIgnoreCase)
+                           || name.Contains(".old-", StringComparison.OrdinalIgnoreCase)
+                           || name.Equals("学习助手-update.exe", StringComparison.OrdinalIgnoreCase);
+                if (!old) continue;
+                try { File.Delete(file); } catch { }
+            }
+        }
+        catch
+        {
+        }
+    }
+
     public static void ApplyAndRestart(string newExe)
     {
         string current = Environment.ProcessPath;
@@ -120,6 +144,19 @@ for ($i = 0; $i -lt 60; $i++) {
     Move-Item -LiteralPath $Staged -Destination $Current -Force -ErrorAction Stop
     Write-Log "replaced OK"
     Start-Process -FilePath $Current
+
+    $dir = Split-Path -Parent $Current
+    for ($j = 0; $j -lt 10; $j++) {
+      $left = @(Get-ChildItem -LiteralPath $dir -File -ErrorAction SilentlyContinue | Where-Object {
+        $_.FullName -ne $Current -and ($_.Name -like "旧版本-*.exe" -or $_.Name -like "*.old-*" -or $_.Name -eq "学习助手-update.exe")
+      })
+      if ($left.Count -eq 0) { break }
+      foreach ($f in $left) {
+        try { Remove-Item -LiteralPath $f.FullName -Force -ErrorAction Stop } catch {}
+      }
+      Start-Sleep -Milliseconds 300
+    }
+    Write-Log "cleanup old done"
     exit 0
   } catch {
     Write-Log ("retry {0}: {1}" -f $i, $_.Exception.Message)
