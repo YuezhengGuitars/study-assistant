@@ -62,6 +62,20 @@ public partial class App : Application
             return;
         }
 
+        if (e.Args.Length >= 2 && e.Args[0] == "--applyupdatetest")
+        {
+            try
+            {
+                UpdateService.ApplyAndRestart(e.Args[1]);
+            }
+            catch (Exception ex)
+            {
+                try { File.WriteAllText(Path.Combine(AppContext.BaseDirectory, "update.log"), ex.ToString()); } catch { }
+                Shutdown(1);
+            }
+            return;
+        }
+
         if (e.Args.Length >= 2 && e.Args[0] == "--wizardtest")
         {
             RunWizardTest(e.Args[1]);
