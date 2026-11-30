@@ -1,0 +1,11 @@
+bin/
+obj/
+*.user
+*.suo
+.vs/
+config.json
+progress.json
+配置/
+background.*
+预览-*.png
+*.log
