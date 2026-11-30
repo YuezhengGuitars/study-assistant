@@ -19,7 +19,7 @@ public static class Defaults
             Plan = new PlanSettings(),
             DeepSeek = new DeepSeekSettings(),
             Theme = new ThemeSettings(),
-            Library = new List<BookSubject>(),
+            Library = Library(),
             Courses = new List<CourseEntry>(),
             Holidays = Holidays2027(),
             DayOverrides = new Dictionary<string, DayOverride>(),
@@ -30,8 +30,7 @@ public static class Defaults
     }
 
     public static List<BookSubject> Library() => new()
-    {
-        new BookSubject
+    {        new BookSubject
         {
             Id = "analysis", Name = "数学分析", Color = "#2F6BFF", Weight = 0.30, Units = new List<BookUnit>
             {
@@ -140,6 +139,14 @@ public static class Defaults
             }
         }
     };
+
+    public static bool IsSampleLibrary(List<BookSubject> library)
+    {
+        if (library == null || library.Count != 5) return false;
+        var ids = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+            { "analysis", "algebra", "physics", "english", "general" };
+        return library.All(b => ids.Contains(b.Id));
+    }
 
     public static List<Holiday> Holidays2027() => new()
     {
