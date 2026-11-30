@@ -33,7 +33,7 @@
                         </Border>
                         <StackPanel Grid.Column="1" Margin="12,1,0,0">
                             <TextBlock Text="学习助手" Foreground="White" FontSize="15" FontWeight="SemiBold"/>
-                            <TextBlock Text="v2.2 · 书库驱动 · AI 规划" Foreground="#8FA0C8" FontSize="10.5" Margin="0,3,0,0"/>
+                            <TextBlock Text="v2.2.1 · 书库驱动 · AI 规划" Foreground="#8FA0C8" FontSize="10.5" Margin="0,3,0,0"/>
                         </StackPanel>
                     </Grid>
                 </StackPanel>
