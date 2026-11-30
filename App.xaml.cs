@@ -62,6 +62,15 @@ public partial class App : Application
             return;
         }
 
+        if (e.Args.Length >= 2 && e.Args[0] == "--busytest")
+        {
+            var winBusy = new MainWindow();
+            MainWindow = winBusy;
+            winBusy.Show();
+            winBusy.RunBusyTest(e.Args[1]);
+            return;
+        }
+
         if (e.Args.Length >= 2 && e.Args[0] == "--applyupdatetest")
         {
             try
