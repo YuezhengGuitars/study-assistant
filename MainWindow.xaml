@@ -1,0 +1,99 @@
+<Window x:Class="QiuZhenPlanner.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="学习助手" Width="1440" Height="940" MinWidth="1200" MinHeight="760"
+        WindowStartupLocation="CenterScreen" Background="{DynamicResource Page}"
+        FontFamily="Microsoft YaHei UI, Microsoft YaHei, Segoe UI" UseLayoutRounding="True"
+        TextOptions.TextFormattingMode="Display" Icon="app.ico">
+    <Grid>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="238"/>
+            <ColumnDefinition Width="*"/>
+        </Grid.ColumnDefinitions>
+        <Grid x:Name="Backdrop" IsHitTestVisible="False" ClipToBounds="True" Grid.Column="1" Visibility="Collapsed">
+            <Rectangle x:Name="BackdropImage" Stretch="UniformToFill"/>
+            <Rectangle x:Name="BackdropOverlay"/>
+        </Grid>
+
+        <Border Grid.Column="0" x:Name="NavBorder">
+            <Border.Background>
+                <SolidColorBrush Color="#0F1930"/>
+            </Border.Background>
+            <DockPanel Margin="14,22,14,26">
+                <StackPanel DockPanel.Dock="Top" Margin="4,0,4,4">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <Border Width="42" Height="42" CornerRadius="12" ClipToBounds="True">
+                            <Border.Background>
+                                <ImageBrush ImageSource="pack://application:,,,/app.png" Stretch="UniformToFill"/>
+                            </Border.Background>
+                        </Border>
+                        <StackPanel Grid.Column="1" Margin="12,1,0,0">
+                            <TextBlock Text="学习助手" Foreground="White" FontSize="15" FontWeight="SemiBold"/>
+                            <TextBlock Text="v2.2 · 书库驱动 · AI 规划" Foreground="#8FA0C8" FontSize="10.5" Margin="0,3,0,0"/>
+                        </StackPanel>
+                    </Grid>
+                </StackPanel>
+
+                <ScrollViewer DockPanel.Dock="Top" VerticalScrollBarVisibility="Auto" Margin="0,18,0,0">
+                    <StackPanel x:Name="NavPanel"/>
+                </ScrollViewer>
+
+                <StackPanel DockPanel.Dock="Bottom" Margin="4,0,4,0">
+                    <Border Height="1" Background="#22FFFFFF" Margin="0,0,0,12"/>
+                    <TextBlock x:Name="TxtPlanInfo" Text="" Foreground="#7D8CB4" FontSize="10" TextWrapping="Wrap" LineHeight="15"/>
+                </StackPanel>
+
+                <Grid/>
+            </DockPanel>
+        </Border>
+
+        <Grid Grid.Column="1">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="86"/>
+                <RowDefinition Height="*"/>
+            </Grid.RowDefinitions>
+
+            <Grid Grid.Row="0" Margin="30,0,30,0">
+                <StackPanel VerticalAlignment="Center">
+                    <TextBlock x:Name="PageTitle" Text="总览" FontSize="22" FontWeight="SemiBold" Foreground="{DynamicResource Ink}"/>
+                    <TextBlock x:Name="PageSubtitle" Text="" FontSize="11.5" Foreground="{DynamicResource Muted}" Margin="0,5,0,0"/>
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                    <Button x:Name="BtnExportHtml" Content="导出计划表" Style="{StaticResource GhostButton}"
+                            Click="BtnExportHtml_Click" Margin="0,0,10,0"/>
+                    <Button x:Name="BtnOpenData" Content="数据目录" Style="{StaticResource GhostButton}"
+                            Click="BtnOpenData_Click"/>
+                </StackPanel>
+            </Grid>
+
+            <ScrollViewer x:Name="MainScroll" Grid.Row="1" VerticalScrollBarVisibility="Auto" Padding="30,0,30,30">
+                <Grid x:Name="PagesRoot">
+                    <StackPanel x:Name="PageOverview"/>
+                    <Grid x:Name="PageWeeks" Visibility="Collapsed" Margin="0,0,0,20">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="390"/>
+                        </Grid.ColumnDefinitions>
+                        <StackPanel x:Name="WeekTableHost" Grid.Column="0" Margin="0,0,18,0"/>
+                        <Border Grid.Column="1" Style="{StaticResource Card}" VerticalAlignment="Top" Padding="20">
+                            <ScrollViewer MaxHeight="760" VerticalScrollBarVisibility="Auto">
+                                <StackPanel x:Name="WeekDetailHost"/>
+                            </ScrollViewer>
+                        </Border>
+                    </Grid>
+                    <StackPanel x:Name="PageToday" Visibility="Collapsed"/>
+                    <StackPanel x:Name="PageCourses" Visibility="Collapsed"/>
+                    <StackPanel x:Name="PageLibrary" Visibility="Collapsed"/>
+                    <StackPanel x:Name="PageHoliday" Visibility="Collapsed"/>
+                    <StackPanel x:Name="PageAi" Visibility="Collapsed"/>
+                    <StackPanel x:Name="PageConfig" Visibility="Collapsed"/>
+                    <StackPanel x:Name="PageProgress" Visibility="Collapsed"/>
+                </Grid>
+            </ScrollViewer>
+        </Grid>
+    </Grid>
+</Window>
