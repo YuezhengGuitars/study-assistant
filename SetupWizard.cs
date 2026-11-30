@@ -47,6 +47,7 @@ public sealed class SetupWizard : Window
         _hours = st.Plan.DailyHours;
         _holidayHours = st.Plan.HolidayHours;
         _days = st.Plan.StudyDaysPerWeek;
+        _useSample = Defaults.IsSampleLibrary(st.Library) || st.Library.Count == 0;
         _key = st.DeepSeek.ApiKey;
         _baseUrl = st.DeepSeek.BaseUrl;
         _model = st.DeepSeek.Model;
@@ -273,14 +274,17 @@ public sealed class SetupWizard : Window
         s.Children.Add(new TextBlock { Text = "书库", FontSize = 16, FontWeight = FontWeights.SemiBold });
         s.Children.Add(new TextBlock
         {
-            Text = "初始书库是空的。添加第一本书后才会生成计划；也可以先载入求真预科示例书库看看效果。",
+            Text = "默认自带求真预科示例书库，进入主界面后就能看到计划；也可以清空，稍后自己添加或从 PDF 生成。",
             FontSize = 12,
             Foreground = new SolidColorBrush(Color.FromRgb(0x6B, 0x73, 0x85)),
             TextWrapping = TextWrapping.Wrap,
             LineHeight = 20,
             Margin = new Thickness(0, 6, 0, 16)
         });
-        var empty = new RadioButton { Content = "先空着（稍后自己添加 / 从 PDF 生成）", GroupName = "lib", IsChecked = !_useSample, FontSize = 12.5, Margin = new Thickness(0, 0, 0, 10) };
+        string emptyText = _st.Library.Count > 0 && !Defaults.IsSampleLibrary(_st.Library)
+            ? $"保留当前书库（{_st.Library.Count} 本）"
+            : "先空着（稍后自己添加 / 从 PDF 生成）";
+        var empty = new RadioButton { Content = emptyText, GroupName = "lib", IsChecked = !_useSample, FontSize = 12.5, Margin = new Thickness(0, 0, 0, 10) };
         var sample = new RadioButton { Content = "载入求真预科示例书库（数学分析 / 代数 / 物理 / 英语 / 通识）", GroupName = "lib", IsChecked = _useSample, FontSize = 12.5 };
         s.Children.Add(empty);
         s.Children.Add(sample);
@@ -429,7 +433,14 @@ public sealed class SetupWizard : Window
             _st.Theme.Accent = _accent;
             _st.Theme.Acrylic = _acrylic;
             _st.Theme.Sanitize();
-            if (_useSample && _st.Library.Count == 0) _st.Library = Defaults.Library();
+            if (_useSample)
+            {
+                if (!Defaults.IsSampleLibrary(_st.Library)) _st.Library = Defaults.Library();
+            }
+            else if (Defaults.IsSampleLibrary(_st.Library))
+            {
+                _st.Library.Clear();
+            }
         }
         _st.SetupCompleted = true;
         _st.Sanitize();
