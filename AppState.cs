@@ -165,15 +165,9 @@ public sealed class ThemeSettings
         s = s.Trim();
         if (!s.StartsWith("#")) s = "#" + s;
         if (s.Length != 7) return fallback;
-        try
-        {
-            ThemeManager.Parse(s);
-            return s.ToUpperInvariant();
-        }
-        catch
-        {
-            return fallback;
-        }
+        for (int i = 1; i < s.Length; i++)
+            if (!Uri.IsHexDigit(s[i])) return fallback;
+        return s.ToUpperInvariant();
     }
 }
 
