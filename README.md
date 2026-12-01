@@ -2,7 +2,7 @@
 
 书库驱动的学习计划工具：先放书，程序按书库生成周计划与每日任务；支持课表图片识别、PDF 拆书、DeepSeek 对话/联网搜索/重新规划、法定节假日与逐天自定义。
 
-Windows 10/11 · WPF · .NET 8
+Windows 10/11（WPF）· macOS 11+（Avalonia）· .NET 8
 
 ## 功能
 
@@ -23,6 +23,24 @@ Windows 10/11 · WPF · .NET 8
 
 运行需要 [.NET 8 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/8.0)。
 
+## macOS
+
+Release 里同时提供：
+
+- `StudyAssistant-macOS-arm64.zip`：Apple Silicon（M1–M4）
+- `StudyAssistant-macOS-x64.zip`：Intel Mac
+
+解压后双击 `学习助手.app`；未签名版本若被 Gatekeeper 拦截：
+
+```bash
+xattr -dr com.apple.quarantine "学习助手.app"
+open "学习助手.app"
+```
+
+macOS 版用 **Avalonia** 重写了界面（Avalonia XPF 是商业授权产品，无法直接免授权编译 WPF）。它保留书库、计划、今日任务、课表、假期、AI 对话、DeepSeek 识图、PDF 拆书和进度；暂不含 Windows 专属的 OCR 兜底、亚克力/背景图主题、自动更新和首次启动向导。
+
+发布脚本会把 Windows exe 和两个 macOS zip 一起作为 Release 附件上传。
+
 ## 构建
 
 ```powershell
@@ -31,7 +49,7 @@ dotnet publish -c Release -r win-x64 --self-contained false `
   -p:DebugType=None -p:DebugSymbols=false -o ..\学习助手
 ```
 
-需要 .NET 8 SDK；PDF 解析使用 PdfPig，联网使用 Bing/DuckDuckGo。
+需要 .NET 8 SDK；Windows 版使用 WPF + PdfPig；macOS 版使用 Avalonia 11 + PdfPig。
 
 ## 数据
 
