@@ -9,7 +9,9 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Threading;
 using System.Threading.Tasks;
+#if WINDOWS
 using System.Windows.Media.Imaging;
+#endif
 
 namespace QiuZhenPlanner;
 
@@ -128,6 +130,7 @@ public sealed class DeepSeekClient
         byte[] bytes = File.ReadAllBytes(path);
         if (ext == ".bmp" || bytes.Length > 4 * 1024 * 1024)
         {
+#if WINDOWS
             try
             {
                 bytes = CompressImage(path);
@@ -137,12 +140,17 @@ public sealed class DeepSeekClient
             {
                 // 压缩失败就发原图
             }
+#else
+            if (bytes.Length > 24 * 1024 * 1024)
+                throw new InvalidOperationException("图片太大（超过 24 MB），请先裁剪或压缩。");
+#endif
         }
         if (bytes.Length > 12 * 1024 * 1024)
             throw new InvalidOperationException("图片太大（超过 12 MB），请先裁剪或压缩。");
         return "data:" + mime + ";base64," + Convert.ToBase64String(bytes);
     }
 
+#if WINDOWS
     private static byte[] CompressImage(string path)
     {
         var img = new BitmapImage();
@@ -159,6 +167,7 @@ public sealed class DeepSeekClient
         encoder.Save(ms);
         return ms.ToArray();
     }
+#endif
 
     public async Task<string> TestAsync(DeepSeekSettings s, CancellationToken ct = default)
     {
