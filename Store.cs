@@ -21,10 +21,18 @@ public static class Store
     {
         try
         {
+#if WINDOWS
             string probe = Path.Combine(AppContext.BaseDirectory, ".write_probe");
             File.WriteAllText(probe, "ok", new UTF8Encoding(false));
             File.Delete(probe);
             DataDir = AppContext.BaseDirectory;
+#else
+            string baseDir = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
+            if (string.IsNullOrWhiteSpace(baseDir))
+                baseDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Library", "Application Support");
+            DataDir = Path.Combine(baseDir, "QiuZhenPlanner");
+            Directory.CreateDirectory(DataDir);
+#endif
         }
         catch
         {
