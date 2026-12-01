@@ -7,10 +7,11 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <AssemblyName>QiuZhenPlanner</AssemblyName>
     <RootNamespace>QiuZhenPlanner</RootNamespace>
-    <Version>2.2.5</Version>
+    <Version>2.2.6</Version>
     <LangVersion>latest</LangVersion>
     <ApplicationIcon>app.ico</ApplicationIcon>
     <SupportedOSPlatformVersion>10.0.19041.0</SupportedOSPlatformVersion>
+    <DefineConstants>$(DefineConstants);WINDOWS</DefineConstants>
   </PropertyGroup>
   <ItemGroup>
     <Resource Include="app.ico" />
