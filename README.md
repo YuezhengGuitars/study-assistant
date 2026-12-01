@@ -39,8 +39,6 @@ open "学习助手.app"
 
 macOS 版用 **Avalonia** 重写了界面（Avalonia XPF 是商业授权产品，无法直接免授权编译 WPF）。它保留书库、计划、今日任务、课表、假期、AI 对话、DeepSeek 识图、PDF 拆书和进度；暂不含 Windows 专属的 OCR 兜底、亚克力/背景图主题、自动更新和首次启动向导。
 
-发布脚本会把 Windows exe 和两个 macOS zip 一起作为 Release 附件上传。
-
 ## 构建
 
 ```powershell
