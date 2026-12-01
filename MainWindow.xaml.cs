@@ -88,21 +88,7 @@ public partial class MainWindow : Window
             VerticalAlignment = VerticalAlignment.Center
         };
         var stack = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center };
-        var spinner = new System.Windows.Shapes.Ellipse
-        {
-            Width = 34,
-            Height = 34,
-            Stroke = Accent,
-            StrokeThickness = 3,
-            StrokeDashArray = new DoubleCollection { 2, 2 },
-            HorizontalAlignment = HorizontalAlignment.Center,
-            RenderTransformOrigin = new Point(0.5, 0.5),
-            RenderTransform = new RotateTransform()
-        };
-        spinner.RenderTransform.BeginAnimation(RotateTransform.AngleProperty,
-            new DoubleAnimation(0, 360, TimeSpan.FromSeconds(0.9)) { RepeatBehavior = RepeatBehavior.Forever });
-        stack.Children.Add(spinner);
-
+        stack.Children.Add(MakeSpinner(34, 3));
         var label = Txt(text, 12.5, "#4A5470", FontWeights.SemiBold);
         label.HorizontalAlignment = HorizontalAlignment.Center;
         label.Margin = new Thickness(0, 14, 0, 0);
@@ -122,6 +108,25 @@ public partial class MainWindow : Window
         if (root.RowDefinitions.Count > 0)
             Grid.SetRowSpan(_busyOverlay, root.RowDefinitions.Count);
         root.Children.Add(_busyOverlay);
+    }
+
+    private System.Windows.Shapes.Ellipse MakeSpinner(double size, double thickness)
+    {
+        var spinner = new System.Windows.Shapes.Ellipse
+        {
+            Width = size,
+            Height = size,
+            Stroke = Accent,
+            StrokeThickness = thickness,
+            StrokeDashArray = new DoubleCollection { 2, 2 },
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+            RenderTransformOrigin = new Point(0.5, 0.5),
+            RenderTransform = new RotateTransform()
+        };
+        spinner.RenderTransform.BeginAnimation(RotateTransform.AngleProperty,
+            new DoubleAnimation(0, 360, TimeSpan.FromSeconds(0.9)) { RepeatBehavior = RepeatBehavior.Forever });
+        return spinner;
     }
 
     private void SetBusyText(string text)
@@ -152,6 +157,30 @@ public partial class MainWindow : Window
             using var fs = File.Create(Path.Combine(dir, "busy.png"));
             enc.Save(fs);
             HideBusy();
+        }
+        catch (Exception ex)
+        {
+            try { File.WriteAllText(Path.Combine(dir, "error.txt"), ex.ToString()); } catch { }
+        }
+        Application.Current.Shutdown();
+    }
+
+    public async void RunAiThinkTest(string dir)
+    {
+        try
+        {
+            Directory.CreateDirectory(dir);
+            _aiBusy = true;
+            ShowPage(6);
+            BuildAiPage();
+            await Task.Delay(600);
+            var bmp = new RenderTargetBitmap(Math.Max(1, (int)ActualWidth), Math.Max(1, (int)ActualHeight),
+                96, 96, PixelFormats.Pbgra32);
+            bmp.Render(this);
+            var enc = new PngBitmapEncoder();
+            enc.Frames.Add(BitmapFrame.Create(bmp));
+            using var fs = File.Create(Path.Combine(dir, "aithink.png"));
+            enc.Save(fs);
         }
         catch (Exception ex)
         {
@@ -524,7 +553,7 @@ public partial class MainWindow : Window
         };
         if (dlg.ShowDialog(this) != true) return;
 
-        Mouse.OverrideCursor = Cursors.Wait;
+        ShowBusy($"正在读取 {dlg.FileNames.Length} 个 PDF…");
         try
         {
             var digests = await Task.Run(() =>
@@ -543,6 +572,7 @@ public partial class MainWindow : Window
                 }
                 return list;
             });
+            HideBusy();
             if (digests.Count == 0) return;
 
             if (!_st.DeepSeek.IsConfigured)
@@ -555,9 +585,12 @@ public partial class MainWindow : Window
 
             try
             {
+                ShowBusy("正在让 DeepSeek 拆书…");
                 var client = new DeepSeekClient();
                 string content = await client.ChatAsync(_st.DeepSeek, AiService.SystemPrompt(_st), _st.Chat,
                     AiService.BooksFromPdfPrompt(_st, digests), jsonMode: true);
+                HideBusy();
+
                 var dto = JsonSerializer.Deserialize<AiBooksEnvelope>(DeepSeekClient.ExtractJson(content),
                     new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
                 var books = dto?.books?.Where(b => !string.IsNullOrWhiteSpace(b.name) && b.units != null && b.units.Count > 0).ToList();
@@ -569,6 +602,7 @@ public partial class MainWindow : Window
             }
             catch (Exception ex)
             {
+                HideBusy();
                 if (MessageBox.Show(this, "DeepSeek 处理失败：" + ex.Message + "\n\n改用 PDF 目录本地生成书库？",
                         "PDF 生成书库", MessageBoxButton.YesNo, MessageBoxImage.Warning) == MessageBoxResult.Yes)
                     ApplyLocalPdfBooks(digests);
@@ -576,10 +610,12 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
+            HideBusy();
             MessageBox.Show(this, "读取 PDF 失败：" + ex.Message, "PDF", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
         finally
         {
+            HideBusy();
             Mouse.OverrideCursor = null;
         }
     }
@@ -2001,6 +2037,7 @@ public partial class MainWindow : Window
             });
         }
         foreach (var turn in _st.Chat) _chatPanel.Children.Add(BuildBubble(turn));
+        if (_aiBusy) _chatPanel.Children.Add(BuildThinkingBubble());
 
         _chatScroll = new ScrollViewer
         {
@@ -2067,6 +2104,25 @@ public partial class MainWindow : Window
             Child = Txt(turn.Content, 12.5, "#151B2B", lineHeight: 20)
         };
         return bubble;
+    }
+
+    private Border BuildThinkingBubble()
+    {
+        var row = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+        row.Children.Add(MakeSpinner(17, 2));
+        var label = Txt("AI 正在思考…", 12, "#6B7385");
+        label.Margin = new Thickness(9, 0, 2, 0);
+        label.VerticalAlignment = VerticalAlignment.Center;
+        row.Children.Add(label);
+        return new Border
+        {
+            Background = C("#F7F9FE"),
+            CornerRadius = new CornerRadius(14),
+            Padding = new Thickness(14, 10, 14, 10),
+            Margin = new Thickness(0, 4, 0, 6),
+            HorizontalAlignment = HorizontalAlignment.Left,
+            Child = row
+        };
     }
 
     private void SetAiBusy(bool busy)
@@ -2153,6 +2209,7 @@ public partial class MainWindow : Window
 
         _aiBusy = true;
         SetAiBusy(true);
+        BuildAiPage();
         try
         {
             var client = new DeepSeekClient();
