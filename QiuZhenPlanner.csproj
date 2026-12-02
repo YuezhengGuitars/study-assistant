@@ -7,7 +7,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <AssemblyName>QiuZhenPlanner</AssemblyName>
     <RootNamespace>QiuZhenPlanner</RootNamespace>
-    <Version>2.2.7</Version>
+    <Version>2.2.8</Version>
     <LangVersion>latest</LangVersion>
     <ApplicationIcon>app.ico</ApplicationIcon>
     <SupportedOSPlatformVersion>10.0.19041.0</SupportedOSPlatformVersion>
@@ -21,4 +21,5 @@
     <PackageReference Include="PdfPig" Version="0.1.16" />
   </ItemGroup>
 </Project>
+
 
