@@ -180,6 +180,39 @@ public sealed class DeepSeekClient
         return "连接成功";
     }
 
+    public async Task<string> GetBalanceAsync(DeepSeekSettings s, CancellationToken ct = default)
+    {
+        if (!s.IsConfigured) throw new InvalidOperationException("还没有填写 API Key。");
+        using var req = new HttpRequestMessage(HttpMethod.Get, s.BaseUrl.TrimEnd('/') + "/user/balance");
+        req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", s.ApiKey);
+        using var resp = await Http.SendAsync(req, ct);
+        string text = await resp.Content.ReadAsStringAsync(ct);
+        if (!resp.IsSuccessStatusCode)
+            throw new InvalidOperationException($"查询余额失败 HTTP {(int)resp.StatusCode}：{ExtractError(text)}");
+
+        using var doc = JsonDocument.Parse(text);
+        var root = doc.RootElement;
+        bool available = root.TryGetProperty("is_available", out var av) && av.ValueKind == JsonValueKind.True;
+        var sb = new StringBuilder();
+        sb.AppendLine(available ? "账户可用" : "账户不可用/余额不足");
+        if (root.TryGetProperty("balance_infos", out var infos) && infos.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var info in infos.EnumerateArray())
+            {
+                string currency = Str(info, "currency");
+                string total = Str(info, "total_balance");
+                string granted = Str(info, "granted_balance");
+                string topped = Str(info, "topped_up_balance");
+                sb.AppendLine($"{currency}：总余额 {total}（赠送 {granted} / 充值 {topped}）");
+            }
+        }
+        string result = sb.ToString().Trim();
+        return string.IsNullOrWhiteSpace(result) ? "已连接，但接口没有返回余额信息。" : result;
+    }
+
+    private static string Str(JsonElement obj, string name) =>
+        obj.TryGetProperty(name, out var v) ? v.GetString() ?? "" : "";
+
     private static string ExtractError(string body)
     {
         try
