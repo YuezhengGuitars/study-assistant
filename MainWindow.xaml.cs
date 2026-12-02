@@ -587,7 +587,7 @@ public partial class MainWindow : Window
             {
                 ShowBusy("正在让 DeepSeek 拆书…");
                 var client = new DeepSeekClient();
-                string content = await client.ChatAsync(_st.DeepSeek, AiService.SystemPrompt(_st), _st.Chat,
+                string content = await client.ChatAsync(_st.DeepSeek, AiService.SystemPrompt(_st, includePdf: false), _st.Chat,
                     AiService.BooksFromPdfPrompt(_st, digests), jsonMode: true);
                 HideBusy();
 
@@ -2002,6 +2002,16 @@ public partial class MainWindow : Window
         statusCard.Children.Add(Txt("预设只影响之后的对话；重新规划仍按学习规划师的 JSON 约定。联网开启后，每条消息会先搜索或抓取你给的链接。",
             10.5, "#9AA1B4", lineHeight: 17));
 
+        var pdfCheck = new CheckBox
+        {
+            Content = "读取书库关联的 PDF（目录 + 正文摘录）",
+            IsChecked = _st.DeepSeek.IncludeLibraryPdf,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        pdfCheck.Checked += (s, e) => { _st.DeepSeek.IncludeLibraryPdf = true; Store.SaveState(_st); };
+        pdfCheck.Unchecked += (s, e) => { _st.DeepSeek.IncludeLibraryPdf = false; Store.SaveState(_st); };
+        statusCard.Children.Add(M(pdfCheck, 4, 0));
+
         var quick = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 10, 0, 0) };
         var replan = new Button { Content = "✦ 重新规划", Style = (Style)FindResource("PrimaryButton") };
         replan.Click += (s, e) => RunReplan();
@@ -2009,6 +2019,8 @@ public partial class MainWindow : Window
         risk.Click += (s, e) => SendChat("请检查我当前的学习计划、课表与书库安排，指出 3 个最可能出问题的地方，并给出具体调整建议。");
         var adjust = new Button { Content = "只调整时间", Style = (Style)FindResource("GhostButton"), Margin = new Thickness(8, 0, 0, 0) };
         adjust.Click += (s, e) => SendChat("在不改变书库的前提下，根据我的课程表和节假日，重新分配每天的学习时长与各科比例，并说明理由。");
+        var pdfPlan = new Button { Content = "按 PDF 细化计划", Style = (Style)FindResource("GhostButton"), Margin = new Thickness(8, 0, 0, 0) };
+        pdfPlan.Click += (s, e) => SendChat("请读取书库关联 PDF 的目录与正文，把当前学习计划细化到具体章节和阅读范围；逐周说明每本书读哪几节、做什么题、达到什么程度。");
         var clear = new Button { Content = "清空对话", Style = (Style)FindResource("GhostButton"), Margin = new Thickness(8, 0, 0, 0) };
         clear.Click += (s, e) =>
         {
@@ -2020,6 +2032,7 @@ public partial class MainWindow : Window
         quick.Children.Add(replan);
         quick.Children.Add(risk);
         quick.Children.Add(adjust);
+        quick.Children.Add(pdfPlan);
         quick.Children.Add(clear);
         statusCard.Children.Add(quick);
         PageAi.Children.Add(Card(statusCard));
@@ -2181,7 +2194,8 @@ public partial class MainWindow : Window
 
             var client = new DeepSeekClient();
             var history = _st.Chat.Take(Math.Max(0, _st.Chat.Count - 1)).ToList();
-            string reply = await client.ChatAsync(_st.DeepSeek, AiService.SystemPrompt(_st), history, payload);
+            string system = await Task.Run(() => AiService.SystemPrompt(_st));
+            string reply = await client.ChatAsync(_st.DeepSeek, system, history, payload);
             _st.Chat.Add(new ChatTurn { Role = "assistant", Content = reply });
         }
         catch (Exception ex)
@@ -2213,7 +2227,8 @@ public partial class MainWindow : Window
         try
         {
             var client = new DeepSeekClient();
-            string content = await client.ChatAsync(_st.DeepSeek, AiService.SystemPrompt(_st), _st.Chat,
+            string system = await Task.Run(() => AiService.SystemPrompt(_st));
+            string content = await client.ChatAsync(_st.DeepSeek, system, _st.Chat,
                 AiService.ReplanPrompt(_st), jsonMode: true);
             var dto = JsonSerializer.Deserialize<AiPlanEnvelope>(DeepSeekClient.ExtractJson(content),
                 new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
@@ -2863,7 +2878,7 @@ public partial class MainWindow : Window
                 lines.Add("书库为空：计划应为 0 学时。");
                 if (plan.GrandTotalHours != 0) { ok = false; lines.Add("✗ 空书库却生成了学时"); }
             }
-            string prompt = AiService.SystemPrompt(_st);
+            string prompt = AiService.SystemPrompt(_st, includePdf: false);
             if (!prompt.Contains(AiService.TodayText())) { ok = false; lines.Add("✗ AI 提示缺少日期"); }
             else lines.Add("✓ AI 提示包含今天日期");
             lines.Add($"文件：config.json {(File.Exists(Store.ConfigPath) ? "存在" : "缺失")}，学习书库.json {(File.Exists(Store.LibraryPath) ? "存在" : "缺失")}");
