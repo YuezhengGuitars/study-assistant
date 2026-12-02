@@ -2471,6 +2471,36 @@ public partial class MainWindow : Window
             }
         };
 
+        var balanceBtn = new Button { Content = "查询余额", Style = (Style)FindResource("GhostButton"), HorizontalAlignment = HorizontalAlignment.Left };
+        var balanceStatus = Txt("", 11, "#8A91A6");
+        balanceStatus.TextWrapping = TextWrapping.Wrap;
+        balanceStatus.MaxWidth = 620;
+        var balanceRow = new StackPanel { Orientation = Orientation.Horizontal };
+        balanceRow.Children.Add(balanceBtn);
+        balanceRow.Children.Add(M(balanceStatus, 0, 0, 10, 0));
+        DsRow("余额", balanceRow);
+        balanceBtn.Click += async (s, e) =>
+        {
+            balanceStatus.Text = "查询中…";
+            balanceStatus.Foreground = C("#8A91A6");
+            try
+            {
+                var settings = new DeepSeekSettings
+                {
+                    ApiKey = _cfgKey.Password.Trim(),
+                    BaseUrl = _cfgBase.Text.Trim(),
+                    Model = _cfgModel.Text.Trim()
+                };
+                balanceStatus.Text = await new DeepSeekClient().GetBalanceAsync(settings);
+                balanceStatus.Foreground = C("#2F9E44");
+            }
+            catch (Exception ex)
+            {
+                balanceStatus.Text = "✗ " + ex.Message;
+                balanceStatus.Foreground = C("#D6336C");
+            }
+        };
+
         var dsCard = new StackPanel();
         dsCard.Children.Add(SectionHeader("DeepSeek 接口", "Key 只保存在本机 config.json"));
         dsCard.Children.Add(M(ds, 14, 0));
