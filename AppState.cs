@@ -127,6 +127,7 @@ public sealed class DeepSeekSettings
     public string BaseUrl { get; set; } = "https://api.deepseek.com";
     public string Model { get; set; } = "deepseek-chat";
     public bool AllowWeb { get; set; } = false;
+    public bool IncludeLibraryPdf { get; set; } = true;
     public string Preset { get; set; } = "planner";
 
     [System.Text.Json.Serialization.JsonIgnore]
