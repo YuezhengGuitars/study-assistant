@@ -16,12 +16,92 @@ public sealed class PdfDigest
     public int Pages { get; set; }
     public List<string> Toc { get; } = new();
     public string Text { get; set; } = "";
+    public string Samples { get; set; } = "";
 
     public string DisplayName => string.IsNullOrWhiteSpace(Title) ? System.IO.Path.GetFileNameWithoutExtension(FileName) : Title.Trim();
 }
 
 public static class PdfService
 {
+    private static readonly object CacheLock = new();
+    private static readonly Dictionary<string, (DateTime Modified, long Length, PdfDigest Digest)> Cache = new();
+
+    public static PdfDigest ExtractCached(string path)
+    {
+        lock (CacheLock)
+        {
+            try
+            {
+                var info = new FileInfo(path);
+                if (Cache.TryGetValue(path, out var cached) &&
+                    cached.Modified == info.LastWriteTimeUtc && cached.Length == info.Length)
+                    return cached.Digest;
+            }
+            catch
+            {
+            }
+        }
+
+        var digest = Extract(path);
+        lock (CacheLock)
+        {
+            try
+            {
+                var info = new FileInfo(path);
+                Cache[path] = (info.LastWriteTimeUtc, info.Length, digest);
+            }
+            catch
+            {
+            }
+        }
+        return digest;
+    }
+
+    /// <summary>给 AI 的书库 PDF 资料：目录 + 开头正文，控制在 maxChars 内。</summary>
+    public static string LibraryContext(AppState st, int maxChars = 9000)
+    {
+        var sb = new StringBuilder();
+        foreach (var book in st.ActiveBooks)
+        {
+            if (string.IsNullOrWhiteSpace(book.PdfPath) || !File.Exists(book.PdfPath)) continue;
+            try
+            {
+                var d = ExtractCached(book.PdfPath);
+                sb.AppendLine($"=== 《{book.Name}》 ↔ {Path.GetFileName(book.PdfPath)}（{d.Pages} 页）===");
+                var chapters = ChapterLines(d, 28);
+                if (chapters.Count > 0)
+                {
+                    sb.AppendLine("目录（章节级）：");
+                    foreach (var c in chapters) sb.AppendLine("- " + c);
+                }
+                if (!string.IsNullOrWhiteSpace(d.Text))
+                {
+                    string excerpt = d.Text.Replace("\r", "").Trim();
+                    if (excerpt.Length > 1100) excerpt = excerpt[..1100];
+                    sb.AppendLine("开头正文摘录：");
+                    sb.AppendLine(excerpt);
+                }
+                if (!string.IsNullOrWhiteSpace(d.Samples))
+                {
+                    string samples = d.Samples.Replace("\r", "").Trim();
+                    if (samples.Length > 1400) samples = samples[..1400];
+                    sb.AppendLine("书中抽样页：");
+                    sb.AppendLine(samples);
+                }
+                sb.AppendLine();
+                if (sb.Length >= maxChars) break;
+            }
+            catch
+            {
+                // 单个 PDF 读取失败不影响其他书
+            }
+        }
+
+        string text = sb.ToString().Trim();
+        if (text.Length > maxChars) text = text[..maxChars] + "\n……";
+        return text;
+    }
+
     public static PdfDigest Extract(string path)
     {
         var digest = new PdfDigest
@@ -88,6 +168,33 @@ public static class PdfService
         {
         }
 
+        // 抽样页：让 AI 看到书中段的真实内容，而不只是封面/前言
+        try
+        {
+            var sb = new StringBuilder();
+            int[] percents = { 25, 50, 75, 90 };
+            foreach (int pct in percents)
+            {
+                int page = Math.Clamp(digest.Pages * pct / 100, 2, Math.Max(2, digest.Pages));
+                try
+                {
+                    string text = document.GetPage(page).Text.Replace("\r", "").Trim();
+                    if (text.Length == 0) continue;
+                    if (text.Length > 900) text = text[..900];
+                    sb.AppendLine($"--- 约第 {page} 页 ---");
+                    sb.AppendLine(text);
+                    if (sb.Length > 4000) break;
+                }
+                catch
+                {
+                }
+            }
+            digest.Samples = sb.ToString().Trim();
+        }
+        catch
+        {
+        }
+
         return digest;
     }
 
@@ -131,6 +238,13 @@ public static class PdfService
             string text = d.Text;
             if (text.Length > maxChars) text = text[..maxChars];
             sb.AppendLine(text);
+        }
+        if (!string.IsNullOrWhiteSpace(d.Samples))
+        {
+            sb.AppendLine("书中抽样页：");
+            string samples = d.Samples;
+            if (samples.Length > 1800) samples = samples[..1800];
+            sb.AppendLine(samples);
         }
         return sb.ToString();
     }
