@@ -62,6 +62,27 @@ public partial class App : Application
             return;
         }
 
+        if (e.Args.Length >= 2 && e.Args[0] == "--contexttest")
+        {
+            try
+            {
+                var st = Defaults.NewState();
+                st.Library = Defaults.Library();
+                st.Library[0].PdfPath = e.Args[1];
+                st.Library[0].Name = "测试书";
+                var ctx = PdfService.LibraryContext(st);
+                File.WriteAllText(Path.Combine(AppContext.BaseDirectory, "contexttest.txt"),
+                    $"len={ctx.Length}\n{ctx}");
+                Shutdown(0);
+            }
+            catch (Exception ex)
+            {
+                File.WriteAllText(Path.Combine(AppContext.BaseDirectory, "contexttest.txt"), ex.ToString());
+                Shutdown(1);
+            }
+            return;
+        }
+
         if (e.Args.Length >= 2 && e.Args[0] == "--aithinktest")
         {
             var winThink = new MainWindow();
@@ -304,7 +325,7 @@ public partial class App : Application
             if (Math.Abs(info.Hours - st.Plan.HolidayHours) > 0.01) { ok = false; lines.Add("HOLIDAY_HOURS_FAIL"); }
             if (info.Holiday == null) { ok = false; lines.Add("HOLIDAY_MISS"); }
 
-            string prompt = AiService.SystemPrompt(st);
+            string prompt = AiService.SystemPrompt(st, includePdf: false);
             lines.Add($"prompt_has_today={prompt.Contains(AiService.TodayText())}");
             if (!prompt.Contains(AiService.TodayText())) { ok = false; lines.Add("PROMPT_DATE_FAIL"); }
 
